@@ -1,33 +1,11 @@
 #include "mesh_parser.hpp"
 
+#include <fstream>
+#include <iterator>
 #include <fast_obj.h>
+#include <zstd.h>
 
 #include "scene.hpp"
-
-// from:
-// https://stackoverflow.com/questions/35985960/c-why-is-boosthash-combine-the-best-way-to-combine-hash-values
-static size_t hash_combine(size_t acc, fastObjUInt x)
-{
-  std::hash<fastObjUInt> hasher;
-  acc ^= hasher(x) + 0x9e3779b9 + (acc << 6) + (acc >> 2);
-  return acc;
-}
-
-template <>
-struct std::hash<fastObjIndex>
-{
-  size_t operator()(fastObjIndex const &idx) const noexcept
-  {
-    auto const h1 = hash_combine(0, idx.p);
-    auto const h2 = hash_combine(h1, idx.t);
-    return hash_combine(h2, idx.n);
-  }
-};
-
-bool operator==(fastObjIndex const &a, fastObjIndex const &b)
-{
-  return a.p == b.p && a.t == b.t && a.n == b.n;
-}
 
 namespace
 {
@@ -41,13 +19,99 @@ A aggregate_from_c_array(ComponentT<A> *c_arr)
   return res;
 }
 
+// from:
+// https://stackoverflow.com/questions/35985960/c-why-is-boosthash-combine-the-best-way-to-combine-hash-values
+size_t hash_combine(size_t acc, fastObjUInt x)
+{
+  std::hash<fastObjUInt> hasher;
+  acc ^= hasher(x) + 0x9e3779b9 + (acc << 6) + (acc >> 2);
+  return acc;
+}
+
+std::vector<char> read_bytes(std::filesystem::path const &file_path)
+{
+  std::ifstream file(file_path, std::ios::binary);
+  if (!file.is_open())
+    throw SceneParseException("failed to open file {}", file_path.string());
+  std::vector<char> result;
+  std::ranges::copy(std::istreambuf_iterator{ file },
+      std::istreambuf_iterator<char>{}, std::back_inserter(result));
+  return result;
+}
+
+struct FastObjFileReader
+{
+  FastObjFileReader(std::filesystem::path const &file_path)
+      : path(file_path.string()), bytes(read_bytes(file_path)), bytes_read(0)
+  {
+    auto const size = ZSTD_getFrameContentSize(bytes.data(), bytes.size());
+    if (size == ZSTD_CONTENTSIZE_ERROR)
+      return;
+    // TODO: support this
+    if (size == ZSTD_CONTENTSIZE_UNKNOWN)
+      PT_FATAL("streaming decompression not supported yet");
+    std::vector<char> decompressed(size);
+    ZSTD_decompress(decompressed.data(), size, bytes.data(), bytes.size());
+    bytes.swap(decompressed);
+  }
+
+  unsigned long size() const
+  {
+    return as<unsigned long>(bytes.size());
+  }
+
+  size_t read(void *dst, size_t bytes_to_read)
+  {
+    bytes_to_read = std::min(bytes_to_read, bytes.size() - bytes_read);
+    memcpy(dst, bytes.data() + bytes_read, bytes_to_read);
+    bytes_read += bytes_to_read;
+    return bytes_to_read;
+  }
+
+  std::string path;
+  std::vector<char> bytes;
+  size_t bytes_read;
+};
+
+}
+
+template <>
+struct std::hash<fastObjIndex>
+{
+  size_t operator()(fastObjIndex const &idx) const noexcept
+  {
+    auto const h1 = hash_combine(0, idx.p);
+    auto const h2 = hash_combine(h1, idx.t);
+    return hash_combine(h2, idx.n);
+  }
+};
+
+// doesn't compile in anonymous namespace
+static bool operator==(fastObjIndex const &a, fastObjIndex const &b)
+{
+  return a.p == b.p && a.t == b.t && a.n == b.n;
 }
 
 TriangleMesh read_obj_mesh(std::filesystem::path const &path,
     std::optional<Transform3D> const &transform)
 {
-  // TODO: maybe converting to string and then to cstr is not a good idea
-  auto const mesh = fast_obj_read(path.string().c_str());
+  fastObjCallbacks callbacks;
+  FastObjFileReader file_reader(path);
+  callbacks.file_open = [](char const *path, void *reader) -> void *
+  {
+    if (static_cast<FastObjFileReader const *>(reader)->path != path)
+      throw SceneParseException("mtl files are not supported");
+    // just a placeholder non-null pointer, its never going to be used
+    return reader;
+  };
+  callbacks.file_close = [](void *, void *) {};
+  callbacks.file_read = [](void *, void *dst, size_t bytes, void *reader)
+  { return static_cast<FastObjFileReader *>(reader)->read(dst, bytes); };
+  callbacks.file_size = [](void *, void *reader)
+  { return static_cast<FastObjFileReader const *>(reader)->size(); };
+
+  auto const mesh = fast_obj_read_with_callbacks(
+      file_reader.path.c_str(), &callbacks, &file_reader);
   if (!mesh)
     throw SceneParseException("failed to parse obj file '{}'", path.string());
 

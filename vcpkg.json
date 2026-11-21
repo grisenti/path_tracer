@@ -2,7 +2,8 @@
   "dependencies": [
     "fast-obj",
     "sdl3",
+    "stb",
     "tomlplusplus",
-    "stb"
+    "zstd"
   ]
 }

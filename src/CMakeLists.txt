@@ -76,9 +76,11 @@ endif ()
 
 find_package(tomlplusplus REQUIRED)
 find_package(fast-obj REQUIRED)
+find_package(zstd REQUIRED)
 target_link_libraries(pt_lib PRIVATE
         tomlplusplus::tomlplusplus
         fast-obj::fast-obj
+        zstd::libzstd
 )
 
 find_package(Stb REQUIRED)
