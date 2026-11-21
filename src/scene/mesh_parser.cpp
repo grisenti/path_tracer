@@ -39,19 +39,27 @@ std::vector<char> read_bytes(std::filesystem::path const &file_path)
   return result;
 }
 
-struct FastObjFileReader
+class FastObjFileReader
 {
+public:
   FastObjFileReader(std::filesystem::path const &file_path)
       : path(file_path.string()), bytes(read_bytes(file_path)), bytes_read(0)
   {
-    auto const size = ZSTD_getFrameContentSize(bytes.data(), bytes.size());
-    if (size == ZSTD_CONTENTSIZE_ERROR)
+    auto const decompressed_size
+        = ZSTD_getFrameContentSize(bytes.data(), bytes.size());
+    if (decompressed_size == ZSTD_CONTENTSIZE_ERROR)
       return;
     // TODO: support this
-    if (size == ZSTD_CONTENTSIZE_UNKNOWN)
+    if (decompressed_size == ZSTD_CONTENTSIZE_UNKNOWN)
       PT_FATAL("streaming decompression not supported yet");
-    std::vector<char> decompressed(size);
-    ZSTD_decompress(decompressed.data(), size, bytes.data(), bytes.size());
+    std::vector<char> decompressed(decompressed_size);
+    auto const result = ZSTD_decompress(
+        decompressed.data(), decompressed_size, bytes.data(), bytes.size());
+    if (ZSTD_isError(result))
+    {
+      throw SceneParseException("failed to decompress file '{}' ({})", path,
+          ZSTD_getErrorName(result));
+    }
     bytes.swap(decompressed);
   }
 
@@ -69,6 +77,8 @@ struct FastObjFileReader
   }
 
   std::string path;
+
+private:
   std::vector<char> bytes;
   size_t bytes_read;
 };
