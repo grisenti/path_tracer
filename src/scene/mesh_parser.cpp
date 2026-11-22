@@ -98,21 +98,20 @@ std::shared_ptr<tinyply::PlyData> request_vertex_props(
     std::span<tinyply::PlyProperty const> properties,
     std::vector<std::string> requested)
 {
-  size_t props_found = 0;
+  size_t req_idx = 0;
   for (auto const &prop : properties)
   {
-    // requested is at most 3 for now, this should be efficient enough
-    if (std::ranges::contains(requested, prop.name))
+    if (req_idx < requested.size() && requested[req_idx] == prop.name)
     {
       if (prop.isList || prop.propertyType != tinyply::Type::FLOAT32)
       {
         throw SceneParseException(
             "expected scalar 32bit float for property {}", prop.name);
       }
-      ++props_found;
+      ++req_idx;
     }
   }
-  if (props_found != requested.size())
+  if (req_idx != requested.size())
     return nullptr;
   return ply_file.request_properties_from_element("vertex", requested);
 }
@@ -239,14 +238,6 @@ TriangleMesh read_ply_mesh(std::filesystem::path const &path,
 
     auto const normals_data = request_vertex_props(
         ply_file, vertex_element->properties, { "nx", "ny", "nz" });
-
-    auto uvs_data = request_vertex_props(
-        ply_file, vertex_element->properties, { "u", "v" });
-    if (!uvs_data)
-    {
-      uvs_data = request_vertex_props(
-          ply_file, vertex_element->properties, { "s", "t" });
-    }
 
     auto constexpr INDICES_PER_FACE = 3;
     auto const face_element = std::ranges::find_if(elements,
