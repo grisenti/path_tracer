@@ -10,8 +10,8 @@ add_library(pt_lib
 
         scene/toml_helpers.hpp
         scene/toml_helpers.cpp
-        scene/mesh_parser.hpp
-        scene/mesh_parser.cpp
+        scene/mesh_decoder.hpp
+        scene/mesh_decoder.cpp
         scene/properties.hpp
         scene/properties.cpp
 

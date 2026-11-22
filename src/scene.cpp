@@ -6,7 +6,7 @@
 #include "integrators.hpp"
 #include "core/utils.hpp"
 #include "scene/toml_helpers.hpp"
-#include "scene/mesh_parser.hpp"
+#include "scene/mesh_decoder.hpp"
 #include "scene/properties.hpp"
 
 #include <filesystem>

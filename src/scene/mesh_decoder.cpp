@@ -1,4 +1,4 @@
-#include "mesh_parser.hpp"
+#include "mesh_decoder.hpp"
 
 #include <cstring>
 #include <fstream>
