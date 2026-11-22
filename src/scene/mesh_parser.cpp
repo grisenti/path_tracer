@@ -3,7 +3,6 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
-#include <limits>
 #include <spanstream>
 #include <fast_obj.h>
 #include <zstd.h>
@@ -93,19 +92,29 @@ private:
   size_t bytes_read;
 };
 
+// ensures the requested properties are scalar and float 32
 std::shared_ptr<tinyply::PlyData> request_vertex_props(
     tinyply::PlyFile &ply_file,
     std::span<tinyply::PlyProperty const> properties,
     std::vector<std::string> requested)
 {
-  // TODO: maybe add more checks like making sure that the properties are
-  // not list and they are float32s
-  auto const contains_props = std::ranges::contains_subrange(properties,
-      requested, [](tinyply::PlyProperty const &prop, std::string_view name)
-      { return prop.name == name; });
-  if (contains_props)
-    return ply_file.request_properties_from_element("vertex", requested);
-  return nullptr;
+  size_t props_found = 0;
+  for (auto const &prop : properties)
+  {
+    // requested is at most 3 for now, this should be efficient enough
+    if (std::ranges::contains(requested, prop.name))
+    {
+      if (prop.isList || prop.propertyType != tinyply::Type::FLOAT32)
+      {
+        throw SceneParseException(
+            "expected scalar 32bit float for property {}", prop.name);
+      }
+      ++props_found;
+    }
+  }
+  if (props_found != requested.size())
+    return nullptr;
+  return ply_file.request_properties_from_element("vertex", requested);
 }
 
 }
@@ -249,8 +258,6 @@ TriangleMesh read_ply_mesh(std::filesystem::path const &path,
 
     ply_file.read(byte_stream);
 
-    // TODO: catch this earlier and throw
-    PT_ASSERT(positions_data->t == tinyply::Type::FLOAT32);
     std::vector<Point3f> positions(positions_data->count);
     memcpy(positions.data(), positions_data->buffer.get_const(),
         positions_data->buffer.size_bytes());
@@ -263,8 +270,6 @@ TriangleMesh read_ply_mesh(std::filesystem::path const &path,
     std::vector<Normal3f> normals;
     if (normals_data)
     {
-      // TODO: catch this earlier and throw
-      PT_ASSERT(normals_data->t == tinyply::Type::FLOAT32);
       normals = std::vector<Normal3f>(normals_data->count);
       memcpy(normals.data(), normals_data->buffer.get_const(),
           normals_data->buffer.size_bytes());
@@ -276,6 +281,7 @@ TriangleMesh read_ply_mesh(std::filesystem::path const &path,
       }
     }
 
+    // TODO: support indices which are not u32
     auto constexpr BYTES_PER_FACE = INDICES_PER_FACE * sizeof(uint32_t);
     auto const index_bytes = faces_data->count * BYTES_PER_FACE;
     if (faces_data->buffer.size_bytes() != index_bytes)
@@ -283,7 +289,7 @@ TriangleMesh read_ply_mesh(std::filesystem::path const &path,
     if (faces_data->count == 0)
       throw SceneParseException("mesh contains 0 triangles");
 
-    std::vector<uint32_t> indices(faces_data->count * 3);
+    std::vector<uint32_t> indices(faces_data->count * INDICES_PER_FACE);
     std::memcpy(indices.data(), faces_data->buffer.get_const(), index_bytes);
 
     return TriangleMesh(
