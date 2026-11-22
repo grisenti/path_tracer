@@ -87,7 +87,19 @@ Attributes:
 
 ### Obj Mesh
 
-Mesh stored in a *.obj* file.
+Mesh stored in [OBJ format](https://en.wikipedia.org/wiki/Wavefront_.obj_file) (potentially compressed using zstd).
+
+Attributes:
+
+- `filename`: location of the mesh. The path is relative to the scene file
+- `to_world`: 3x4 transform matrix as an array of values in row-major order
+    - default: the identity transform
+
+### PLY Mesh
+
+Mesh stored in [PLY format](https://en.wikipedia.org/wiki/PLY_(file_format)) (potentially compressed using zstd).
+Currently only triangle meshes are
+supported.
 
 Attributes:
 

@@ -286,6 +286,13 @@ std::vector<Shape> SceneParser::create_shapes(toml::table const &table) const
     auto const transform = read_object_transform_opt(table, "to_world");
     return Shape::new_triangles(read_obj_mesh(full_path, transform));
   }
+  if (type == "ply_mesh")
+  {
+    auto const &filename = get_as<std::string>(table, "filename");
+    auto const full_path = _base_path / filename;
+    auto const transform = read_object_transform_opt(table, "to_world");
+    return Shape::new_triangles(read_ply_mesh(full_path, transform));
+  }
   throw SceneParseException(
       "shape type {} has not yet been implemented", type);
 }

@@ -4,6 +4,7 @@
     "sdl3",
     "stb",
     "tomlplusplus",
-    "zstd"
+    "zstd",
+    "tinyply"
   ]
 }

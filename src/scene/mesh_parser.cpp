@@ -1,9 +1,14 @@
 #include "mesh_parser.hpp"
 
+#include <cstring>
 #include <fstream>
 #include <iterator>
+#include <limits>
+#include <spanstream>
 #include <fast_obj.h>
 #include <zstd.h>
+
+#include "tinyply.h"
 
 #include "scene.hpp"
 
@@ -39,28 +44,33 @@ std::vector<char> read_bytes(std::filesystem::path const &file_path)
   return result;
 }
 
+void decompress_if_necessary(std::vector<char> &bytes, std::string_view path)
+{
+  auto const decompressed_size
+      = ZSTD_getFrameContentSize(bytes.data(), bytes.size());
+  if (decompressed_size == ZSTD_CONTENTSIZE_ERROR)
+    return;
+  // TODO: support this
+  if (decompressed_size == ZSTD_CONTENTSIZE_UNKNOWN)
+    PT_FATAL("streaming decompression not supported yet");
+  std::vector<char> decompressed(decompressed_size);
+  auto const result = ZSTD_decompress(
+      decompressed.data(), decompressed_size, bytes.data(), bytes.size());
+  if (ZSTD_isError(result))
+  {
+    throw SceneParseException("failed to decompress file '{}' ({})", path,
+        ZSTD_getErrorName(result));
+  }
+  bytes.swap(decompressed);
+}
+
 class FastObjFileReader
 {
 public:
   FastObjFileReader(std::filesystem::path const &file_path)
       : path(file_path.string()), bytes(read_bytes(file_path)), bytes_read(0)
   {
-    auto const decompressed_size
-        = ZSTD_getFrameContentSize(bytes.data(), bytes.size());
-    if (decompressed_size == ZSTD_CONTENTSIZE_ERROR)
-      return;
-    // TODO: support this
-    if (decompressed_size == ZSTD_CONTENTSIZE_UNKNOWN)
-      PT_FATAL("streaming decompression not supported yet");
-    std::vector<char> decompressed(decompressed_size);
-    auto const result = ZSTD_decompress(
-        decompressed.data(), decompressed_size, bytes.data(), bytes.size());
-    if (ZSTD_isError(result))
-    {
-      throw SceneParseException("failed to decompress file '{}' ({})", path,
-          ZSTD_getErrorName(result));
-    }
-    bytes.swap(decompressed);
+    decompress_if_necessary(bytes, path);
   }
 
   unsigned long size() const
@@ -82,6 +92,21 @@ private:
   std::vector<char> bytes;
   size_t bytes_read;
 };
+
+std::shared_ptr<tinyply::PlyData> request_vertex_props(
+    tinyply::PlyFile &ply_file,
+    std::span<tinyply::PlyProperty const> properties,
+    std::vector<std::string> requested)
+{
+  // TODO: maybe add more checks like making sure that the properties are
+  // not list and they are float32s
+  auto const contains_props = std::ranges::contains_subrange(properties,
+      requested, [](tinyply::PlyProperty const &prop, std::string_view name)
+      { return prop.name == name; });
+  if (contains_props)
+    return ply_file.request_properties_from_element("vertex", requested);
+  return nullptr;
+}
 
 }
 
@@ -178,4 +203,95 @@ TriangleMesh read_obj_mesh(std::filesystem::path const &path,
 
   return TriangleMesh(
       std::move(indices), std::move(positions), std::move(normals));
+}
+
+TriangleMesh read_ply_mesh(std::filesystem::path const &path,
+    std::optional<Transform3D> const &transform)
+{
+  auto bytes = read_bytes(path);
+  auto const path_str = path.string();
+  decompress_if_necessary(bytes, path_str);
+  try
+  {
+    std::ispanstream byte_stream(bytes);
+    tinyply::PlyFile ply_file;
+    ply_file.parse_header(byte_stream);
+    auto const elements = ply_file.get_elements();
+
+    auto const vertex_element = std::ranges::find_if(elements,
+        [](tinyply::PlyElement const &e) { return e.name == "vertex"; });
+    if (vertex_element == elements.end())
+      throw SceneParseException("missing vertex element");
+
+    auto const positions_data = request_vertex_props(
+        ply_file, vertex_element->properties, { "x", "y", "z" });
+    if (!positions_data)
+      throw SceneParseException("invalid vertex positions");
+
+    auto const normals_data = request_vertex_props(
+        ply_file, vertex_element->properties, { "nx", "ny", "nz" });
+
+    auto uvs_data = request_vertex_props(
+        ply_file, vertex_element->properties, { "u", "v" });
+    if (!uvs_data)
+    {
+      uvs_data = request_vertex_props(
+          ply_file, vertex_element->properties, { "s", "t" });
+    }
+
+    auto constexpr INDICES_PER_FACE = 3;
+    auto const face_element = std::ranges::find_if(elements,
+        [](tinyply::PlyElement const &e) { return e.name == "face"; });
+    if (face_element == elements.end())
+      throw SceneParseException("missing face element");
+    auto const faces_data = ply_file.request_properties_from_element(
+        "face", { "vertex_indices" }, INDICES_PER_FACE);
+
+    ply_file.read(byte_stream);
+
+    // TODO: catch this earlier and throw
+    PT_ASSERT(positions_data->t == tinyply::Type::FLOAT32);
+    std::vector<Point3f> positions(positions_data->count);
+    memcpy(positions.data(), positions_data->buffer.get_const(),
+        positions_data->buffer.size_bytes());
+    if (transform)
+    {
+      for (auto &p : positions)
+        p = transform.value() * p;
+    }
+
+    std::vector<Normal3f> normals;
+    if (normals_data)
+    {
+      // TODO: catch this earlier and throw
+      PT_ASSERT(normals_data->t == tinyply::Type::FLOAT32);
+      normals = std::vector<Normal3f>(normals_data->count);
+      memcpy(normals.data(), normals_data->buffer.get_const(),
+          normals_data->buffer.size_bytes());
+      if (transform)
+      {
+        auto const normal_transform = transform->normal_transform();
+        for (auto &n : normals)
+          n = n * normal_transform;
+      }
+    }
+
+    auto constexpr BYTES_PER_FACE = INDICES_PER_FACE * sizeof(uint32_t);
+    auto const index_bytes = faces_data->count * BYTES_PER_FACE;
+    if (faces_data->buffer.size_bytes() != index_bytes)
+      throw SceneParseException("unexpected vertex_indices buffer size");
+    if (faces_data->count == 0)
+      throw SceneParseException("mesh contains 0 triangles");
+
+    std::vector<uint32_t> indices(faces_data->count * 3);
+    std::memcpy(indices.data(), faces_data->buffer.get_const(), index_bytes);
+
+    return TriangleMesh(
+        std::move(indices), std::move(positions), std::move(normals));
+  }
+  catch (std::exception const &e)
+  {
+    throw SceneParseException(
+        "failed to parse ply file at '{}' ({})", path_str, e.what());
+  }
 }
