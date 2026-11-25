@@ -205,7 +205,7 @@ inline bool BSDF::is_diffuse() const
   case BSDFType::Mirror:
     return false;
   case BSDFType::End:
-    PT_FATAL("called 'id_diffuse' on invalid bsdf");
+    PT_FATAL("called 'is_diffuse' on invalid bsdf");
   default:
     PT_FATAL("bsdf has not yet been implemented");
   }
