@@ -34,8 +34,8 @@ Color3f ImageTexture::eval(Point2f const &uv) const
   auto const v = 1._r - std::abs(std::fmod(uv.y, 1._r));
 
   auto x = as<size_t>(u * as<Real>(_image_width));
-  x = std::max(x, as<size_t>(_image_width - 1));
+  x = std::min(x, as<size_t>(_image_width - 1));
   auto y = as<size_t>(v * as<Real>(_image_height));
-  y = std::max(y, as<size_t>(_image_height - 1));
+  y = std::min(y, as<size_t>(_image_height - 1));
   return _image_data[y * _image_width + x];
 }
