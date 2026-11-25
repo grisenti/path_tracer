@@ -95,6 +95,14 @@ Texture read_texture(toml::node const &node)
     {
       // TODO: make this relative to the scene file not to the executable
       auto const &filename = get_as<std::string>(tex_table, "filename");
+      auto const color_space
+          = get_str_opt(tex_table, "color_space").value_or("srgb");
+      if (color_space != "srgb" && color_space != "linear")
+      {
+        throw SceneParseException("{} is not a valid color space (line {})",
+            color_space, node.source().begin.line);
+      }
+      auto const convert_to_linear_space = color_space == "srgb";
       int width;
       int height;
       int channels;
@@ -109,13 +117,16 @@ Texture read_texture(toml::node const &node)
         auto row_ptr = data + i * width * 3;
         for (int j = 0; j < width; ++j)
         {
-          image_data.push_back(color_from_uint_rgb(
-              row_ptr[j * 3], row_ptr[j * 3 + 1], row_ptr[j * 3 + 2]));
+          auto color = color_from_uint_rgb(
+              row_ptr[j * 3], row_ptr[j * 3 + 1], row_ptr[j * 3 + 2]);
+          if (convert_to_linear_space)
+            color = to_linear(color);
+          image_data.push_back(color);
         }
       }
       stbi_image_free(data);
-      return Texture::new_image_texture(ImageTexture(as<uint32_t>(width),
-          as<uint32_t>(height), std::move(image_data)));
+      return Texture::new_image_texture(ImageTexture(
+          as<uint32_t>(width), as<uint32_t>(height), std::move(image_data)));
     }
 
     throw SceneParseException(
