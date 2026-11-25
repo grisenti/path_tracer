@@ -39,7 +39,7 @@ Color3f RandomWalkIntegrator::LiRec(Scene const &scene, Sampler &sampler,
 
   auto const wi = shape_its.sh_frame.to_local(-ray.d());
   auto const wo = square_to_uniform_hemisphere(sampler.next_2D());
-  auto const brdf = its->bsdf.eval({ wi, wo, {} });
+  auto const brdf = its->bsdf.eval({ wi, wo, shape_its.uv });
   auto const bounce_ray
       = Ray(offset_intersection(shape_its.p, shape_its.geo_frame.normal()),
           shape_its.sh_frame.to_world(wo));
@@ -104,7 +104,7 @@ Color3f SimplePathIntegrator::Li(
           auto emitted_radiance = sampled_light->emitter.eval(ls->params);
           auto const wo
               = shape_its.sh_frame.to_local(ls->params.dir_to_intersection);
-          Color3f const f = its->bsdf.eval(BSDFParams(wi, wo, {}))
+          Color3f const f = its->bsdf.eval(BSDFParams(wi, wo, shape_its.uv))
                             * CoordinateFrame::cos_theta(wo);
           Point3f const offset_target = offset_intersection(
               ls->params.p_intersection, ls->params.n_intersection);
