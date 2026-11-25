@@ -1,6 +1,9 @@
 #include "scene.hpp"
 
 #include <algorithm>
+#include <filesystem>
+
+#include <stb_image.h>
 
 #include "cameras.hpp"
 #include "integrators.hpp"
@@ -8,8 +11,6 @@
 #include "scene/toml_helpers.hpp"
 #include "scene/mesh_decoder.hpp"
 #include "scene/properties.hpp"
-
-#include <filesystem>
 
 namespace
 {
@@ -69,8 +70,60 @@ std::vector<Shape> read_triangle_mesh(toml::table const &table)
       p = *transform * p;
   }
 
-  TriangleMesh mesh(std::move(indices), std::move(positions));
+  TriangleMesh mesh(std::move(indices), std::move(positions), {}, {});
   return Shape::new_triangles(std::move(mesh));
+}
+
+Texture read_texture(toml::node const &node)
+{
+  if (node.is_array())
+  {
+    auto color = to_float_array<Color3f>(*node.as_array());
+    return Texture::new_single_color_texture(SingleColorTexture(color));
+  }
+
+  if (node.is_table())
+  {
+    auto const &tex_table = *node.as_table();
+    auto const type = get_type(tex_table);
+    if (type == "single_color_texture")
+    {
+      auto const color = get_float_array<Color3f>(tex_table, "color");
+      return Texture::new_single_color_texture(SingleColorTexture(color));
+    }
+    if (type == "image_texture")
+    {
+      // TODO: make this relative to the scene file not to the executable
+      auto const &filename = get_as<std::string>(tex_table, "filename");
+      int width;
+      int height;
+      int channels;
+      auto const data
+          = stbi_load(filename.c_str(), &width, &height, &channels, 3);
+      if (!data)
+        throw SceneParseException("invalid image at {}", filename);
+      std::vector<Color3f> image_data;
+      image_data.reserve(as<size_t>(width * height));
+      for (int i = 0; i < height; ++i)
+      {
+        auto row_ptr = data + i * width * 3;
+        for (int j = 0; j < width; ++j)
+        {
+          image_data.push_back(color_from_uint_rgb(
+              row_ptr[j * 3], row_ptr[j * 3 + 1], row_ptr[j * 3 + 2]));
+        }
+      }
+      stbi_image_free(data);
+      return Texture::new_image_texture(ImageTexture(as<uint32_t>(width),
+          as<uint32_t>(height), std::move(image_data)));
+    }
+
+    throw SceneParseException(
+        "invalid texture type {} ({})", type, node.source().begin.line);
+  }
+
+  throw SceneParseException(
+      "expected either texture node or array at {}", node.source().begin.line);
 }
 
 BSDF read_bsdf(toml::table const &primitive_table)
@@ -79,7 +132,11 @@ BSDF read_bsdf(toml::table const &primitive_table)
   auto const type = get_type(bsdf_table);
   Properties const props(&bsdf_table);
   if (type == "diffuse")
-    return BSDF::new_diffuse_bsdf(Diffuse(props));
+  {
+
+    auto const albedo = read_texture(get_node(bsdf_table, "albedo"));
+    return BSDF::new_diffuse_bsdf(Diffuse(props, albedo));
+  }
   if (type == "dielectric")
     return BSDF::new_dielectric_bsdf(Dielectric(props));
   if (type == "mirror")

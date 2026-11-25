@@ -42,7 +42,7 @@ BSDF BSDF::new_microfacet_bsdf(Microfacet bsdf)
   return { idx, BSDFType::Microfacet };
 }
 
-Diffuse::Diffuse(Properties const &props) : _albedo(props.get_color("albedo"))
+Diffuse::Diffuse(Properties const &, Texture albedo) : _albedo(albedo)
 {
 }
 
@@ -70,7 +70,7 @@ Color3f Diffuse::eval(BSDFParams const &params) const
   if (CoordinateFrame::cos_theta(params.wi) <= 0
       || CoordinateFrame::cos_theta(params.wo) <= 0)
     return Color3f(0.f);
-  return _albedo * INV_PI;
+  return _albedo.eval(params.uv) * INV_PI;
 }
 
 Real Diffuse::pdf(BSDFParams const &params) const

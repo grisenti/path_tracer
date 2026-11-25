@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common.hpp"
+#include "textures.hpp"
 
 #include "core/color.hpp"
 #include "core/handle.hpp"
@@ -72,7 +73,7 @@ private:
 class Diffuse
 {
 public:
-  explicit Diffuse(Properties const &props);
+  explicit Diffuse(Properties const &props, Texture albedo);
 
   std::optional<BSDFRecord> sample(
       UVec3f const &wi, Point2f const &sample, Point2f const &uv) const;
@@ -82,7 +83,7 @@ public:
   Real pdf(BSDFParams const &params) const;
 
 private:
-  Color3f _albedo;
+  Texture _albedo;
 };
 
 class Dielectric

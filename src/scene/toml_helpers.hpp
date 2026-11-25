@@ -10,22 +10,20 @@
 // parses the toml file or throws SceneParseException
 toml::table parse_toml_file(std::filesystem::path const &path);
 
+toml::node const &get_node(
+    toml::table const &table, std::string_view node_name);
+
 template <typename T>
 T const &get_as(toml::table const &table, std::string_view node_name)
 {
-  auto node = table.get(node_name);
-  if (!node)
-  {
-    throw SceneParseException("table at line {} is missing attribute '{}'",
-        table.source().begin.line, node_name);
-  }
-  if (!node->is<T>())
+  auto const &node = get_node(table, node_name);
+  if (!node.is<T>())
   {
     throw SceneParseException(
         "attribute '{}' in table at line {} has incorrect type", node_name,
         table.source().begin.line);
   }
-  return node->ref<T>();
+  return node.ref<T>();
 }
 
 template <typename T>
@@ -55,9 +53,8 @@ std::string_view get_type(toml::table const &table);
 
 template <ModifiableArray A>
   requires(std::is_same_v<ComponentT<A>, Real>)
-A get_float_array(toml::table const &table, std::string_view attribute_name)
+A to_float_array(toml::array const &list)
 {
-  auto const &list = get_as<toml::array>(table, attribute_name);
   if (list.size() != A::SIZE)
   {
     throw SceneParseException("expected {} component array at line {}",
@@ -67,6 +64,14 @@ A get_float_array(toml::table const &table, std::string_view attribute_name)
   for (size_t i = 0; i < A::SIZE; ++i)
     result[i] = to_float(list[i]);
   return result;
+}
+
+template <ModifiableArray A>
+  requires(std::is_same_v<ComponentT<A>, Real>)
+A get_float_array(toml::table const &table, std::string_view attribute_name)
+{
+  auto const &list = get_as<toml::array>(table, attribute_name);
+  return to_float_array<A>(list);
 }
 
 template <ModifiableArray A>

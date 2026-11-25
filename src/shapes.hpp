@@ -199,7 +199,7 @@ class TriangleMesh
 {
 public:
   TriangleMesh(std::vector<uint32_t> indices, std::vector<Point3f> positions,
-      std::vector<Normal3f> normals = {});
+      std::vector<Normal3f> normals, std::vector<Point2f> uvs);
 
   uint32_t n_triangles() const
   {
@@ -252,9 +252,17 @@ public:
       sh_n = UNormal3f::normalize(n0 * (1 - u - v) + n1 * u + n2 * v);
     }
 
+    Point2f tex_coords{ 0, 0 };
+    if (!_uvs.empty())
+    {
+      auto const c0 = as_vec2(_uvs[_indices[face_idx * 3 + 0]]);
+      auto const c1 = as_vec2(_uvs[_indices[face_idx * 3 + 1]]);
+      auto const c2 = as_vec2(_uvs[_indices[face_idx * 3 + 2]]);
+      tex_coords = as_point2(c0 * (1 - u - v) + c1 * u + c2 * v);
+    }
+
     auto const p = v0 + e1 * u + e2 * v;
-    // TODO: uvs
-    return ShapeIntersection{ p, t, {}, geo_n, sh_n };
+    return ShapeIntersection{ p, t, tex_coords, geo_n, sh_n };
   }
 
   bool is_face_hit_by(uint32_t face_idx, Ray const &r) const
@@ -345,6 +353,7 @@ private:
   std::vector<uint32_t> _indices;
   std::vector<Point3f> _positions;
   std::vector<Normal3f> _normals;
+  std::vector<Point2f> _uvs;
 };
 
 inline std::optional<ShapeIntersection> Shape::intersect(Ray const &r) const

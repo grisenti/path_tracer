@@ -168,7 +168,7 @@ TriangleMesh read_obj_mesh(std::filesystem::path const &path,
   positions.reserve(mesh->position_count);
   std::vector<Normal3f> normals;
   normals.reserve(mesh->normal_count);
-  std::vector<Vec2f> uvs;
+  std::vector<Point2f> uvs;
   normals.reserve(mesh->texcoord_count);
   std::vector<uint32_t> indices;
   indices.reserve(mesh->index_count);
@@ -194,7 +194,7 @@ TriangleMesh read_obj_mesh(std::filesystem::path const &path,
       if (idx.t != 0)
       {
         auto const uv
-            = aggregate_from_c_array<Vec2f>(mesh->texcoords + idx.t * 2);
+            = aggregate_from_c_array<Point2f>(mesh->texcoords + idx.t * 2);
         uvs.push_back(uv);
       }
       indices.push_back(last_index);
@@ -209,8 +209,8 @@ TriangleMesh read_obj_mesh(std::filesystem::path const &path,
 
   fast_obj_destroy(mesh);
 
-  return TriangleMesh(
-      std::move(indices), std::move(positions), std::move(normals));
+  return TriangleMesh(std::move(indices), std::move(positions),
+      std::move(normals), std::move(uvs));
 }
 
 TriangleMesh read_ply_mesh(std::filesystem::path const &path,
@@ -283,8 +283,9 @@ TriangleMesh read_ply_mesh(std::filesystem::path const &path,
     std::vector<uint32_t> indices(faces_data->count * INDICES_PER_FACE);
     std::memcpy(indices.data(), faces_data->buffer.get_const(), index_bytes);
 
+    // TODO: read uvs
     return TriangleMesh(
-        std::move(indices), std::move(positions), std::move(normals));
+        std::move(indices), std::move(positions), std::move(normals), {});
   }
   catch (std::exception const &e)
   {

@@ -80,6 +80,11 @@ inline uint32_t as_32bit_value(Color3f const &c, uint8_t alpha = 0xff)
   return r | g << 8 | b << 16 | as<uint32_t>(alpha) << 24;
 }
 
+constexpr Color3f color_from_uint_rgb(uint8_t r, uint8_t g, uint8_t b)
+{
+  return { as<Real>(r) / 255._r, as<Real>(g) / 255._r, as<Real>(b) / 255._r };
+}
+
 constexpr Color3f color_from_web_hex(uint32_t value)
 {
   auto const r = as<Real>((value & 0xff0000) >> 16) / 255.f;

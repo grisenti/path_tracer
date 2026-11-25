@@ -13,6 +13,18 @@ toml::table parse_toml_file(std::filesystem::path const &path)
   }
 }
 
+toml::node const &get_node(
+    toml::table const &table, std::string_view node_name)
+{
+  auto const node = table.get(node_name);
+  if (!node)
+  {
+    throw SceneParseException("table at line {} is missing attribute '{}'",
+        table.source().begin.line, node_name);
+  }
+  return *node;
+}
+
 std::optional<std::string_view> get_str_opt(
     toml::table const &table, std::string_view node_name)
 {

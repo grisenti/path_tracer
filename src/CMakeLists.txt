@@ -42,6 +42,8 @@ add_library(pt_lib
         bsdfs.cpp
         concurrency.hpp
         concurrency.cpp
+        textures.hpp
+        textures.cpp
 
         light_samplers.cpp
         light_samplers.hpp
