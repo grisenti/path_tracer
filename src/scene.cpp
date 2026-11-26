@@ -116,7 +116,7 @@ public:
   // only meant to be called once
   Scene parse();
 
-  std::filesystem::path full_path(std::string_view filename) const
+  std::filesystem::path resolve_asset_path(std::string_view filename) const
   {
     return _base_path / filename;
   }
@@ -303,13 +303,15 @@ std::vector<Shape> SceneParser::create_shapes(toml::table const &table) const
   }
   if (type == "obj_mesh")
   {
-    auto const path = full_path(get_as<std::string>(table, "filename"));
+    auto const path
+        = resolve_asset_path(get_as<std::string>(table, "filename"));
     auto const transform = read_object_transform_opt(table, "to_world");
     return Shape::new_triangles(read_obj_mesh(path, transform));
   }
   if (type == "ply_mesh")
   {
-    auto const path = full_path(get_as<std::string>(table, "filename"));
+    auto const path
+        = resolve_asset_path(get_as<std::string>(table, "filename"));
     auto const transform = read_object_transform_opt(table, "to_world");
     return Shape::new_triangles(read_ply_mesh(path, transform));
   }
@@ -324,7 +326,6 @@ BSDF SceneParser::read_bsdf(toml::table const &primitive_table)
   Properties const props(&bsdf_table);
   if (type == "diffuse")
   {
-
     auto const albedo = read_texture(get_node(bsdf_table, "albedo"));
     return BSDF::new_diffuse_bsdf(Diffuse(props, albedo));
   }
@@ -357,7 +358,8 @@ Texture SceneParser::read_texture(toml::node const &node)
     if (type == "image_texture")
     {
       auto const path_str
-          = full_path(get_as<std::string>(tex_table, "filename")).string();
+          = resolve_asset_path(get_as<std::string>(tex_table, "filename"))
+                .string();
       auto const color_space
           = get_str_opt(tex_table, "color_space").value_or("srgb");
       if (color_space != "srgb" && color_space != "linear")
