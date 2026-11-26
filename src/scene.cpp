@@ -74,87 +74,33 @@ std::vector<Shape> read_triangle_mesh(toml::table const &table)
   return Shape::new_triangles(std::move(mesh));
 }
 
-Texture read_texture(toml::node const &node)
+Texture load_texture(
+    std::string const &path_str, bool const convert_to_linear_space)
 {
-  if (node.is_array())
+  int width;
+  int height;
+  int channels;
+  auto const data = stbi_load(path_str.c_str(), &width, &height, &channels, 3);
+  if (!data)
+    throw SceneParseException("invalid image at {}", path_str);
+  std::vector<Color3f> image_data;
+  image_data.reserve(as<size_t>(width * height));
+  for (int i = 0; i < height; ++i)
   {
-    auto color = to_float_array<Color3f>(*node.as_array());
-    return Texture::new_single_color_texture(SingleColorTexture(color));
-  }
-
-  if (node.is_table())
-  {
-    auto const &tex_table = *node.as_table();
-    auto const type = get_type(tex_table);
-    if (type == "single_color_texture")
+    auto row_ptr = data + i * width * 3;
+    for (int j = 0; j < width; ++j)
     {
-      auto const color = get_float_array<Color3f>(tex_table, "color");
-      return Texture::new_single_color_texture(SingleColorTexture(color));
+      auto color = color_from_uint_rgb(
+          row_ptr[j * 3], row_ptr[j * 3 + 1], row_ptr[j * 3 + 2]);
+      if (convert_to_linear_space)
+        color = to_linear(color);
+      image_data.push_back(color);
     }
-    if (type == "image_texture")
-    {
-      // TODO: make this relative to the scene file not to the executable
-      auto const &filename = get_as<std::string>(tex_table, "filename");
-      auto const color_space
-          = get_str_opt(tex_table, "color_space").value_or("srgb");
-      if (color_space != "srgb" && color_space != "linear")
-      {
-        throw SceneParseException("{} is not a valid color space (line {})",
-            color_space, node.source().begin.line);
-      }
-      auto const convert_to_linear_space = color_space == "srgb";
-      int width;
-      int height;
-      int channels;
-      auto const data
-          = stbi_load(filename.c_str(), &width, &height, &channels, 3);
-      if (!data)
-        throw SceneParseException("invalid image at {}", filename);
-      std::vector<Color3f> image_data;
-      image_data.reserve(as<size_t>(width * height));
-      for (int i = 0; i < height; ++i)
-      {
-        auto row_ptr = data + i * width * 3;
-        for (int j = 0; j < width; ++j)
-        {
-          auto color = color_from_uint_rgb(
-              row_ptr[j * 3], row_ptr[j * 3 + 1], row_ptr[j * 3 + 2]);
-          if (convert_to_linear_space)
-            color = to_linear(color);
-          image_data.push_back(color);
-        }
-      }
-      stbi_image_free(data);
-      return Texture::new_image_texture(ImageTexture(
-          as<uint32_t>(width), as<uint32_t>(height), std::move(image_data)));
-    }
-
-    throw SceneParseException(
-        "invalid texture type {} ({})", type, node.source().begin.line);
   }
+  stbi_image_free(data);
 
-  throw SceneParseException(
-      "expected either texture node or array at {}", node.source().begin.line);
-}
-
-BSDF read_bsdf(toml::table const &primitive_table)
-{
-  auto const &bsdf_table = get_as<toml::table>(primitive_table, "bsdf");
-  auto const type = get_type(bsdf_table);
-  Properties const props(&bsdf_table);
-  if (type == "diffuse")
-  {
-
-    auto const albedo = read_texture(get_node(bsdf_table, "albedo"));
-    return BSDF::new_diffuse_bsdf(Diffuse(props, albedo));
-  }
-  if (type == "dielectric")
-    return BSDF::new_dielectric_bsdf(Dielectric(props));
-  if (type == "mirror")
-    return BSDF::new_mirror_bsdf(Mirror(props));
-  if (type == "microfacet")
-    return BSDF::new_microfacet_bsdf(Microfacet(props));
-  throw SceneParseException("bsdf type {} has not been implemented yet", type);
+  return Texture::new_image_texture(ImageTexture(
+      as<uint32_t>(width), as<uint32_t>(height), std::move(image_data)));
 }
 
 class SceneParser
@@ -169,6 +115,12 @@ public:
 
   // only meant to be called once
   Scene parse();
+
+  std::filesystem::path full_path(std::string_view filename) const
+  {
+    return _base_path / filename;
+  }
+
   void generate_top_level_primitive(
       std::string_view tlas_type, std::string_view build_method_str);
   void process_primitive(
@@ -176,6 +128,8 @@ public:
   void process_primitive_object(
       std::vector<Primitive> &primitives, toml::table const &prim_table);
   std::vector<Shape> create_shapes(toml::table const &table) const;
+  BSDF read_bsdf(toml::table const &primitive_table);
+  Texture read_texture(toml::node const &node);
   void read_integrator();
   void generate_camera();
 
@@ -349,20 +303,78 @@ std::vector<Shape> SceneParser::create_shapes(toml::table const &table) const
   }
   if (type == "obj_mesh")
   {
-    auto const &filename = get_as<std::string>(table, "filename");
-    auto const full_path = _base_path / filename;
+    auto const path = full_path(get_as<std::string>(table, "filename"));
     auto const transform = read_object_transform_opt(table, "to_world");
-    return Shape::new_triangles(read_obj_mesh(full_path, transform));
+    return Shape::new_triangles(read_obj_mesh(path, transform));
   }
   if (type == "ply_mesh")
   {
-    auto const &filename = get_as<std::string>(table, "filename");
-    auto const full_path = _base_path / filename;
+    auto const path = full_path(get_as<std::string>(table, "filename"));
     auto const transform = read_object_transform_opt(table, "to_world");
-    return Shape::new_triangles(read_ply_mesh(full_path, transform));
+    return Shape::new_triangles(read_ply_mesh(path, transform));
   }
   throw SceneParseException(
       "shape type {} has not yet been implemented", type);
+}
+
+BSDF SceneParser::read_bsdf(toml::table const &primitive_table)
+{
+  auto const &bsdf_table = get_as<toml::table>(primitive_table, "bsdf");
+  auto const type = get_type(bsdf_table);
+  Properties const props(&bsdf_table);
+  if (type == "diffuse")
+  {
+
+    auto const albedo = read_texture(get_node(bsdf_table, "albedo"));
+    return BSDF::new_diffuse_bsdf(Diffuse(props, albedo));
+  }
+  if (type == "dielectric")
+    return BSDF::new_dielectric_bsdf(Dielectric(props));
+  if (type == "mirror")
+    return BSDF::new_mirror_bsdf(Mirror(props));
+  if (type == "microfacet")
+    return BSDF::new_microfacet_bsdf(Microfacet(props));
+  throw SceneParseException("bsdf type {} has not been implemented yet", type);
+}
+
+Texture SceneParser::read_texture(toml::node const &node)
+{
+  if (node.is_array())
+  {
+    auto color = to_float_array<Color3f>(*node.as_array());
+    return Texture::new_single_color_texture(SingleColorTexture(color));
+  }
+
+  if (node.is_table())
+  {
+    auto const &tex_table = *node.as_table();
+    auto const type = get_type(tex_table);
+    if (type == "single_color_texture")
+    {
+      auto const color = get_float_array<Color3f>(tex_table, "color");
+      return Texture::new_single_color_texture(SingleColorTexture(color));
+    }
+    if (type == "image_texture")
+    {
+      auto const path_str
+          = full_path(get_as<std::string>(tex_table, "filename")).string();
+      auto const color_space
+          = get_str_opt(tex_table, "color_space").value_or("srgb");
+      if (color_space != "srgb" && color_space != "linear")
+      {
+        throw SceneParseException("{} is not a valid color space (line {})",
+            color_space, node.source().begin.line);
+      }
+      auto const convert_to_linear_space = color_space == "srgb";
+      return load_texture(path_str, convert_to_linear_space);
+    }
+
+    throw SceneParseException(
+        "invalid texture type {} ({})", type, node.source().begin.line);
+  }
+
+  throw SceneParseException(
+      "expected either texture node or array at {}", node.source().begin.line);
 }
 
 void SceneParser::read_integrator()
