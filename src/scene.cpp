@@ -434,8 +434,7 @@ void SceneParser::generate_camera()
   }
   else
   {
-    throw SceneParseException(
-        "camera type '{}' has not yet been implemented", type);
+    throw SceneParseException("invalid camera type '{}'", type);
   }
 }
 
