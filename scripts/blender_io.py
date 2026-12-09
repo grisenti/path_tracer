@@ -16,6 +16,9 @@ bl_info = {
     "category": "Import-Export",
 }
 
+class SceneImportError(Exception):
+    pass
+
 class SceneCursor:
     def __init__(self, node):
         self.table = node
@@ -29,30 +32,30 @@ class SceneCursor:
     def get_str(self, name, default: str | None = None) -> str:
         s = self.get(name, default)
         if not isinstance(s, str):
-            raise Exception(f"expected string for property '{name}'")
+            raise SceneImportError(f"expected string for property '{name}'")
         return s
 
     def get_num(self, name, default: float | None = None) -> float:
         num = self.get(name, default)
         if not isinstance(num, int) and not isinstance(num, float):
-            raise Exception(f"expected number for property '{name}'")
+            raise SceneImportError(f"expected number for property '{name}'")
         return float(num)
 
     def get_num_array(self, name, element_count: int, default: list[float] | None = None) -> np.typing.NDArray[np.float64]:
         array = self.table[name] if default is None else self.table.get(name, default)
         if not isinstance(array, list):
-            raise Exception(f"expected array for property '{name}'")
+            raise SceneImportError(f"expected array for property '{name}'")
         if element_count == -1:
-            return array
+            return np.array(array)
         if len(array) != element_count:
-            raise Exception(f"array for property '{name}' should contain {element_count} values")
+            raise SceneImportError(f"array for property '{name}' should contain {element_count} values")
         return np.array(array, dtype=np.float64)
 
     def get_array(self, name) -> list:
         # TODO: maybe I could return a list of SceneCursor instead of a list of any
         array = self.get(name)
         if not isinstance(array, list):
-            raise Exception(f"expected array for property '{name}'")
+            raise SceneImportError(f"expected array for property '{name}'")
         return array
 
     # can't use the standard type annotation directly here
@@ -87,12 +90,12 @@ class Importer:
                 l, r, _ = matrix.decompose()
                 return l, r.to_euler()
             case "look_at":
-                raise Exception("look_at not supported yet")
+                raise SceneImportError("look_at not supported yet")
                 # position = view_transform.get_num_array("position", 3)
                 # target = view_transform.get_num_array("target", 3)
                 # up = view_transform.get_num_array("up", 3)
             case other:
-                raise Exception(f"view_transform '{other}' is not supported")
+                raise SceneImportError(f"view_transform '{other}' is not supported")
 
     def import_camera(self, options: SceneCursor):
         match options.get_type():
@@ -109,7 +112,7 @@ class Importer:
                 camera.data.angle_y = np.deg2rad(fovy)
                 camera.data.sensor_fit = 'VERTICAL'
             case other:
-                raise Exception(f"camera type '{other}' is not supported")
+                raise SceneImportError(f"camera type '{other}' is not supported")
 
     def import_shape(self, element: SceneCursor):
         type = element.get_type()
@@ -209,7 +212,7 @@ class ImportScene(Operator, ImportHelper):
             importer.import_all()
             return {"FINISHED"}
         except Exception as e:
-            print(f"Unexpected exception caught: {e}")
+            print(f"Unexpected exception occured while importing: {e}")
             self.report({"ERROR"}, str(e.args[0]))
             return {"CANCELLED"}
 
@@ -226,9 +229,6 @@ def unregister():
     bpy.types.TOPBAR_MT_file_import.remove(menu_func_import)
     bpy.utils.unregister_class(ImportScene)
 
-
-importer = Importer(Path('D:\\projects\\path_tracer\\scenes\\cornell_box.toml'))
-importer.import_all()
 
 if __name__ == "__main__":
     register()
