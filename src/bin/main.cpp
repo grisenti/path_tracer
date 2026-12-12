@@ -112,7 +112,7 @@ struct App
     std::println("rendered color {}", c);
   }
 
-  void output_png(std::filesystem::path const &output_path)
+  void output_png(std::filesystem::path const &output_path) const
   {
     std::vector<uint32_t> buffer(image.size());
     for (size_t i = 0; i < image.size(); ++i)
@@ -127,7 +127,7 @@ struct App
         as<int>(scene.image_width * sizeof(uint32_t)));
   }
 
-  void output_exr(std::filesystem::path const &output_path)
+  void output_exr(std::filesystem::path const &output_path) const
   {
     try
     {
@@ -226,7 +226,7 @@ struct App
         "rendering took {} at {}spp", duration_string(render_time), total_spp);
     if (options.image_output)
     {
-      std::filesystem::path const image_path(options.image_output.value());
+      std::filesystem::path image_path(options.image_output.value());
       auto const extension = image_path.extension();
       if (extension == ".png")
         output_png(image_path);
@@ -237,7 +237,8 @@ struct App
         std::println(
             "image type '{}' is not supported, generating exr instead",
             image_path.string());
-        output_exr(image_path.parent_path() / image_path.filename() / ".exr");
+        image_path.replace_extension(".exr");
+        output_exr(image_path);
       }
     }
   }
