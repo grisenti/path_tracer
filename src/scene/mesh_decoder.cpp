@@ -179,12 +179,14 @@ TriangleMesh read_obj_mesh(std::filesystem::path const &path,
     auto const it = index_map.find(idx);
     if (it == index_map.end())
     {
+      PT_ASSERT(idx.p < mesh->position_count);
       auto pos = aggregate_from_c_array<Point3f>(mesh->positions + idx.p * 3);
       if (transform)
         pos = transform.value() * pos;
       positions.push_back(pos);
       if (idx.n != 0)
       {
+        PT_ASSERT(idx.n < mesh->normal_count);
         auto normal
             = aggregate_from_c_array<Normal3f>(mesh->normals + idx.n * 3);
         if (normal_transform)
@@ -193,6 +195,7 @@ TriangleMesh read_obj_mesh(std::filesystem::path const &path,
       }
       if (idx.t != 0)
       {
+        PT_ASSERT(idx.t < mesh->texcoord_count);
         auto const uv
             = aggregate_from_c_array<Point2f>(mesh->texcoords + idx.t * 2);
         uvs.push_back(uv);
