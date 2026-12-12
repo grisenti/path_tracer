@@ -191,19 +191,20 @@ void InteractiveViewer::update_framebuffer_location_and_size()
   auto const window_aspect_ratio_new
       = as<Real>(new_width) / as<Real>(new_height);
 
+  // TODO: maybe this should be combined with the code in the constructor
   int image_extent_x;
   int image_extent_y;
   if (_image_aspect_ratio <= window_aspect_ratio_new)
   {
     image_extent_y = std::min(as<int>(_image_height), new_height);
     image_extent_x
-        = as<int>(std::round(as<Real>(new_height) * _image_aspect_ratio));
+        = as<int>(std::round(as<Real>(image_extent_y) * _image_aspect_ratio));
   }
   else
   {
     image_extent_x = std::min(as<int>(_image_width), new_width);
     image_extent_y
-        = as<int>(std::round(as<Real>(new_width) / _image_aspect_ratio));
+        = as<int>(std::round(as<Real>(image_extent_x) / _image_aspect_ratio));
   }
 
   _framebuffer_screen_loc.min.x = as<uint32_t>(new_width - image_extent_x) / 2;

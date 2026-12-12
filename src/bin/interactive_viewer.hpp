@@ -16,7 +16,7 @@ struct SDL_Window;
 class InteractiveViewer
 {
 public:
-  // the constructor should only be created on the main thread
+  // InteractiveViewer can only be constructed on the main thread
   InteractiveViewer(std::span<const Color3f> image, uint32_t image_width,
       uint32_t image_height);
 
