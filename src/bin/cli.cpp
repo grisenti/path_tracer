@@ -116,7 +116,10 @@ OptionsParser::OptionsParser()
 
   _handlers["-o"] = &OptionsParser::handle_o;
   _help_string += "  -o <file>: specify file in which the output image will "
-                  "be stored\n";
+                  "be stored. Currently the supported formats are png and exr "
+                  "(the format of the output image is determined by the "
+                  "extension of the "
+                  "given file)\n";
 
   _handlers["-i"] = &OptionsParser::handle_i;
   _help_string += "  -i: display the rendering process in a separate window "

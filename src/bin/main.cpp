@@ -2,10 +2,13 @@
 #include <utility>
 #include <vector>
 #include <algorithm>
-#include <execution>
 #include <mutex>
 #include <queue>
+#include <filesystem>
+
 #include <stb_image_write.h>
+#include <ImfRgba.h>
+#include <ImfRgbaFile.h>
 
 #include "cameras.hpp"
 #include "cli.hpp"
@@ -109,6 +112,47 @@ struct App
     std::println("rendered color {}", c);
   }
 
+  void output_png(std::filesystem::path const &output_path)
+  {
+    std::vector<uint32_t> buffer(image.size());
+    for (size_t i = 0; i < image.size(); ++i)
+    {
+      auto const c = image[i];
+      auto const c32 = as_32bit_value(to_srgb(c / as<Real>(scene.spp)));
+      buffer[i] = c32;
+    }
+    auto const path_str = output_path.string();
+    stbi_write_png(path_str.c_str(), as<int>(scene.image_width),
+        as<int>(scene.image_height), 4, buffer.data(),
+        as<int>(scene.image_width * sizeof(uint32_t)));
+  }
+
+  void output_exr(std::filesystem::path const &output_path)
+  {
+    try
+    {
+      using namespace IMATH_NAMESPACE;
+      using namespace OPENEXR_IMF_NAMESPACE;
+      auto const out_file_string = output_path.string();
+      RgbaOutputFile file(out_file_string.c_str(), as<int>(scene.image_width),
+          as<int>(scene.image_height), WRITE_RGBA);
+      std::vector<Rgba> image_data(image.size());
+      for (size_t i = 0; i < image.size(); ++i)
+      {
+        auto const c = image[i] / as<Real>(scene.spp);
+        Rgba const rgba(c.r, c.g, c.b, 1.0);
+        image_data[i] = rgba;
+      }
+      file.setFrameBuffer(image_data.data(), 1, scene.image_width);
+      file.writePixels(as<int>(scene.image_height));
+    }
+    catch (std::exception const &e)
+    {
+      std::println(
+          "failed to generate an exr picture, details:\n{}", e.what());
+    }
+  }
+
   void render()
   {
     auto const chunks = divide_image(scene.image_width, scene.image_height);
@@ -182,16 +226,19 @@ struct App
         "rendering took {} at {}spp", duration_string(render_time), total_spp);
     if (options.image_output)
     {
-      std::vector<uint32_t> buffer(image.size());
-      for (size_t i = 0; i < image.size(); ++i)
+      std::filesystem::path const image_path(options.image_output.value());
+      auto const extension = image_path.extension();
+      if (extension == ".png")
+        output_png(image_path);
+      else if (extension == ".exr")
+        output_exr(image_path);
+      else
       {
-        auto const c = image[i];
-        auto const c32 = as_32bit_value(to_srgb(c / as<Real>(scene.spp)));
-        buffer[i] = c32;
+        std::println(
+            "image type '{}' is not supported, generating exr instead",
+            image_path.string());
+        output_exr(image_path.parent_path() / image_path.filename() / ".exr");
       }
-      stbi_write_png(options.image_output->c_str(), as<int>(scene.image_width),
-          as<int>(scene.image_height), 4, buffer.data(),
-          as<int>(scene.image_width * sizeof(uint32_t)));
     }
   }
 

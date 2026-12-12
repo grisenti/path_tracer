@@ -3,8 +3,9 @@
     "fast-obj",
     "sdl3",
     "stb",
+    "tinyply",
     "tomlplusplus",
     "zstd",
-    "tinyply"
+    "openexr"
   ]
 }

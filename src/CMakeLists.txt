@@ -105,4 +105,5 @@ enable_warnings(pt)
 treat_warnings_as_errors(pt)
 
 find_package(SDL3 REQUIRED)
-target_link_libraries(pt PRIVATE pt_lib SDL3::SDL3)
+find_package(OpenEXR REQUIRED)
+target_link_libraries(pt PRIVATE pt_lib SDL3::SDL3 OpenEXR::OpenEXR)
