@@ -16,6 +16,7 @@ struct SDL_Window;
 class InteractiveViewer
 {
 public:
+  // the constructor should only be created on the main thread
   InteractiveViewer(std::span<const Color3f> image, uint32_t image_width,
       uint32_t image_height);
 
@@ -40,9 +41,9 @@ private:
   std::span<const Color3f> _image;
   uint32_t _image_width;
   uint32_t _image_height;
+  Real _image_aspect_ratio;
   SDL_Texture *_framebuffer;
   Bbox2u _framebuffer_screen_loc;
-  Bbox2u _displayed_framebuffer_region;
   SDL_Renderer *_renderer;
   SDL_Window *_window;
 
