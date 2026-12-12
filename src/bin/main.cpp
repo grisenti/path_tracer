@@ -187,6 +187,8 @@ struct App
                 = scene.camera->camera_ray(pixel_center + sample_offset);
             auto const c = scene.integrator->Li(scene, *thread_sampler, ray);
             PT_ASSERT(is_valid_color(c));
+            // TODO: if the number of samples is large, it might be worth
+            // looking into using doubles or Kahan accumulation
             image[y * scene.image_width + x] += c;
           }
         }
