@@ -242,6 +242,9 @@ TriangleMesh read_ply_mesh(std::filesystem::path const &path,
     auto const normals_data = request_vertex_props(
         ply_file, vertex_element->properties, { "nx", "ny", "nz" });
 
+    auto const uv_data = request_vertex_props(
+        ply_file, vertex_element->properties, { "s", "t" });
+
     auto constexpr INDICES_PER_FACE = 3;
     auto const face_element = std::ranges::find_if(elements,
         [](tinyply::PlyElement const &e) { return e.name == "face"; });
@@ -273,6 +276,14 @@ TriangleMesh read_ply_mesh(std::filesystem::path const &path,
         for (auto &n : normals)
           n = n * normal_transform;
       }
+    }
+
+    std::vector<Point2f> uvs;
+    if (uv_data)
+    {
+      uvs = std::vector<Point2f>(uv_data->count);
+      memcpy(uvs.data(), uv_data->buffer.get_const(),
+          uv_data->buffer.size_bytes());
     }
 
     // TODO: support indices which are not u32
