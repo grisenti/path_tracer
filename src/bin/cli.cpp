@@ -1,5 +1,6 @@
 #include "cli.hpp"
 
+#include <concepts>
 #include <span>
 #include <charconv>
 #include <map>
@@ -8,18 +9,26 @@
 namespace
 {
 
-template <std::integral T>
-std::optional<T> string_to_integer(std::string_view s)
+template <Numeric T>
+std::optional<T> string_to_number(std::string_view s)
 {
   T value = 0;
   std::from_chars_result parse_result = {};
-  if (s.starts_with("0x") || s.starts_with("0X"))
+  if constexpr (std::is_integral_v<T>)
   {
-    s.remove_prefix(2);
-    parse_result = std::from_chars(s.data(), s.data() + s.size(), value, 16);
+    if (s.starts_with("0x") || s.starts_with("0X"))
+    {
+      s.remove_prefix(2);
+      parse_result = std::from_chars(s.data(), s.data() + s.size(), value, 16);
+    }
+    else
+    {
+      parse_result = std::from_chars(s.data(), s.data() + s.size(), value);
+    }
   }
   else
   {
+    static_assert(std::is_floating_point_v<T>);
     parse_result = std::from_chars(s.data(), s.data() + s.size(), value);
   }
 
@@ -59,18 +68,20 @@ public:
     return std::nullopt;
   }
 
-  std::expected<uint64_t, NumberError> next_unsigned();
+  template <Numeric T>
+  std::expected<T, NumberError> next_number();
 
 private:
   std::span<char *> _cli_options;
   size_t _last_opt;
 };
 
-std::expected<uint64_t, NumberError> Options::next_unsigned()
+template <Numeric T>
+std::expected<T, NumberError> Options::next_number()
 {
   if (auto const n_opt = next())
   {
-    if (auto const n = string_to_integer<uint64_t>(*n_opt))
+    if (auto const n = string_to_number<T>(*n_opt))
       return *n;
     return std::unexpected(NumberError::InvalidNumber);
   }
@@ -88,14 +99,15 @@ private:
   void handle_option(
       std::string_view opt, ProgramOptions &result, Options &options) const;
   static void validate_result(ProgramOptions const &result);
-  static uint64_t next_unsigned(
-      Options &options, std::string_view command_name);
+  template <Numeric T>
+  static T next_number(Options &options, std::string_view command_name);
 
   static void handle_t(ProgramOptions &result, Options &options);
   static void handle_o(ProgramOptions &result, Options &options);
   static void handle_i(ProgramOptions &result, Options &options);
   static void handle_spp_override(ProgramOptions &result, Options &options);
   static void handle_tlas_override(ProgramOptions &result, Options &options);
+  static void handle_render_scale(ProgramOptions &result, Options &options);
   static void handle_load_scene_only(ProgramOptions &result, Options &options);
   static void handle_debug_start(ProgramOptions &result, Options &options);
 
@@ -115,11 +127,11 @@ OptionsParser::OptionsParser()
                   "application will use (n should be at least one)\n";
 
   _handlers["-o"] = &OptionsParser::handle_o;
-  _help_string += "  -o <file>: specify file in which the output image will "
-                  "be stored. Currently the supported formats are png and exr "
-                  "(the format of the output image is determined by the "
-                  "extension of the "
-                  "given file)\n";
+  _help_string
+      += "  -o <file>: specify file in which the output image will "
+         "be stored. \n    Currently the supported formats are png and exr "
+         "(the format of the output image is determined by the "
+         "file extension)\n";
 
   _handlers["-i"] = &OptionsParser::handle_i;
   _help_string += "  -i: display the rendering process in a separate window "
@@ -131,6 +143,11 @@ OptionsParser::OptionsParser()
   _handlers["--tlas"] = &OptionsParser::handle_tlas_override;
   _help_string
       += "  --tlas <type>: override tlas parameter for the given scene\n";
+
+  _handlers["--render-scale"] = &OptionsParser::handle_render_scale;
+  _help_string
+      += "  --render-scale <scale>: render the scene at <scale> times the "
+         "input resolution\n";
 
   _handlers["--load-scene-only"] = &OptionsParser::handle_load_scene_only;
   _help_string
@@ -185,10 +202,10 @@ void OptionsParser::validate_result(ProgramOptions const &result)
   }
 }
 
-uint64_t OptionsParser::next_unsigned(
-    Options &options, std::string_view command_name)
+template <Numeric T>
+T OptionsParser::next_number(Options &options, std::string_view command_name)
 {
-  if (auto const n = options.next_unsigned())
+  if (auto const n = options.next_number<T>())
     return *n;
   else if (n.error() == NumberError::InvalidNumber)
     invalid_usage(std::format("invalid number after {}", command_name));
@@ -199,12 +216,10 @@ uint64_t OptionsParser::next_unsigned(
 
 void OptionsParser::handle_t(ProgramOptions &result, Options &options)
 {
-  auto const n = next_unsigned(options, "-t");
+  auto const n = next_number<uint32_t>(options, "-t");
   if (n == 0)
     invalid_usage("the number of threads should be > 0");
-  if (n > std::numeric_limits<uint32_t>::max())
-    invalid_usage("the number of threads is to large");
-  result.max_threads = as<uint32_t>(n);
+  result.max_threads = n;
 }
 
 void OptionsParser::handle_o(ProgramOptions &result, Options &options)
@@ -223,15 +238,13 @@ void OptionsParser::handle_i(ProgramOptions &result, Options &)
 void OptionsParser::handle_spp_override(
     ProgramOptions &result, Options &options)
 {
-  auto const spp = next_unsigned(options, "--spp");
+  auto const spp = next_number<uint32_t>(options, "--spp");
   if (spp == 0)
   {
     invalid_usage("spp value cannot be 0. To parse the scene without "
                   "rendering use --load-scene-only");
   }
-  if (spp > std::numeric_limits<uint32_t>::max())
-    invalid_usage("spp value too large");
-  result.scene_overrides.spp = as<uint32_t>(spp);
+  result.scene_overrides.spp = spp;
 }
 
 void OptionsParser::handle_tlas_override(
@@ -245,6 +258,15 @@ void OptionsParser::handle_tlas_override(
   result.scene_overrides.tlas = *tlas_opt;
 }
 
+void OptionsParser::handle_render_scale(
+    ProgramOptions &result, Options &options)
+{
+  auto const scale = next_number<Real>(options, "--render-scale");
+  if (scale < 0.1)
+    invalid_usage("scale value for --render-scale is too small");
+  result.scene_overrides.render_scale = scale;
+}
+
 void OptionsParser::handle_load_scene_only(ProgramOptions &result, Options &)
 {
   result.load_scene_only = true;
@@ -253,7 +275,7 @@ void OptionsParser::handle_load_scene_only(ProgramOptions &result, Options &)
 void OptionsParser::handle_debug_start(
     ProgramOptions &result, Options &options)
 {
-  result.debug_start = next_unsigned(options, "--debug-start");
+  result.debug_start = next_number<uint64_t>(options, "--debug-start");
 }
 
 void OptionsParser::handle_option(

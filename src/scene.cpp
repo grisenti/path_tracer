@@ -143,9 +143,28 @@ private:
 Scene SceneParser::parse()
 {
   Timer timer;
-  _result.image_width = as<uint32_t>(get_as<int64_t>(_scene_config, "width"));
-  _result.image_height
-      = as<uint32_t>(get_as<int64_t>(_scene_config, "height"));
+
+  auto const image_width = get_as<int64_t>(_scene_config, "width");
+  auto const image_height = get_as<int64_t>(_scene_config, "height");
+  if (image_width <= 0 || image_height <= 0)
+    throw SceneParseException("invalid image size");
+
+  auto const scaled_image_width
+      = std::round(as<Real>(image_width) * _scene_overrides->render_scale);
+  auto const scaled_image_height
+      = std::round(as<Real>(image_height) * _scene_overrides->render_scale);
+
+  if (scaled_image_width <= 0
+      || scaled_image_width > as<Real>(std::numeric_limits<uint32_t>::max())
+      || scaled_image_height <= 0
+      || scaled_image_height > as<Real>(std::numeric_limits<uint32_t>::max()))
+  {
+    throw SceneParseException("invalid scaled image size");
+  }
+
+  _result.image_width = as<uint32_t>(scaled_image_width);
+  _result.image_height = as<uint32_t>(scaled_image_height);
+
   if (_scene_overrides->spp)
     _result.spp = _scene_overrides->spp.value();
   else

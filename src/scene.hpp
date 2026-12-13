@@ -27,6 +27,7 @@ struct SceneOverrides
 {
   std::optional<uint32_t> spp = {};
   std::optional<std::string> tlas = {};
+  Real render_scale = 1;
 };
 
 struct Scene
