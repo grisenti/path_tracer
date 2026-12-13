@@ -22,6 +22,7 @@ struct ProgramOptions
 
   // --spp <n>
   // --tlas <tlas type>
+  // --render-scale <scale>
   SceneOverrides scene_overrides;
 };
 
