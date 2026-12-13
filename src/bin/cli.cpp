@@ -264,6 +264,8 @@ void OptionsParser::handle_render_scale(
   auto const scale = next_number<Real>(options, "--render-scale");
   if (scale < 0.1)
     invalid_usage("scale value for --render-scale is too small");
+  if (std::isnan(scale) || std::isinf(scale))
+    invalid_usage("invalid value for --render-scale");
   result.scene_overrides.render_scale = scale;
 }
 
