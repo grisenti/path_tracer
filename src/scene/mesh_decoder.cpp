@@ -297,9 +297,8 @@ TriangleMesh read_ply_mesh(std::filesystem::path const &path,
     std::vector<uint32_t> indices(faces_data->count * INDICES_PER_FACE);
     std::memcpy(indices.data(), faces_data->buffer.get_const(), index_bytes);
 
-    // TODO: read uvs
-    return TriangleMesh(
-        std::move(indices), std::move(positions), std::move(normals), {});
+    return TriangleMesh(std::move(indices), std::move(positions),
+        std::move(normals), std::move(uvs));
   }
   catch (std::exception const &e)
   {
